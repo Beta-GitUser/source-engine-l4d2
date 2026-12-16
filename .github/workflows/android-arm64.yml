@@ -1,0 +1,34 @@
+name: Android arm64
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  android-arm64:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install Android NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+      - name: Configure
+        run: ./waf configure -T debug --android=aarch64,clang,24 --togles --disable-warns
+      - name: Build
+        run: ./waf build -j2
+      - name: Package native libraries
+        run: |
+          mkdir -p artifact/lib/arm64-v8a
+          find build -type f -name '*.so' -exec cp --parents '{}' artifact/lib/arm64-v8a/ \;
+          find artifact -type f -name '*.so' -print
+          test -n "$(find artifact -type f -name '*.so' -print -quit)"
+      - name: Upload Android arm64 libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: l4d2-android-arm64-v8a
+          path: artifact/
+          if-no-files-found: error

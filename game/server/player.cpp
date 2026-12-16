@@ -4778,6 +4778,14 @@ CBaseEntity *FindPlayerStart(const char *pszClassName)
 		pStart = gEntList.FindEntityByClassname(pStart, pszClassName);
 	}
 
+	// Early L4D2 map bring-up: survivor spawn markers are the only start
+	// points on many campaign maps. Use one as a normal HL2 spawn point until
+	// the proper survivor spawning system is ported.
+	if (!pStartFirst && pszClassName && !Q_stricmp(pszClassName, "info_player_start"))
+	{
+		pStartFirst = gEntList.FindEntityByClassname(NULL, "info_survivor_position");
+	}
+
 	return pStartFirst;
 }
 
