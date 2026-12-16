@@ -17,9 +17,16 @@ jobs:
         with:
           ndk-version: r27c
       - name: Configure
-        run: ./waf configure -T debug --android=aarch64,clang,24 --togles --disable-warns
+        shell: bash
+        run: |
+          mkdir -p ci-logs
+          set -o pipefail
+          ./waf configure -T debug --android=aarch64,clang,24 --togles --disable-warns 2>&1 | tee ci-logs/configure.log
       - name: Build
-        run: ./waf build -j2
+        shell: bash
+        run: |
+          set -o pipefail
+          ./waf build -j2 2>&1 | tee ci-logs/build.log
       - name: Package native libraries
         run: |
           mkdir -p artifact/lib/arm64-v8a
@@ -32,3 +39,11 @@ jobs:
           name: l4d2-android-arm64-v8a
           path: artifact/
           if-no-files-found: error
+      - name: Upload configure/build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64-ci-logs
+          path: ci-logs/
+          if-no-files-found: ignore
+          retention-days: 2
