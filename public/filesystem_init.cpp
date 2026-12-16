@@ -631,10 +631,32 @@ FSReturnCode_t FileSystem_LoadSearchPaths( CFSSearchPathsInit &initInfo )
 			Error( "FileSystem_AddLoadedSearchPath - Can't resolve pathname for '%s'", szAbsSearchPath );
 		V_StripTrailingSlash( szAbsSearchPath );
 
-		// Don't bother doing any wildcard expansion unless it has wildcards.  This avoids the weird
-		// thing with xxx_dir.vpk files being referred to simply as xxx.vpk.
+		// Ordinary gameinfo entries are directories (for example, "|gameinfo_path|.").
+		// Discover VPK directory indexes beside those directories as well as the loose path:
+		// AddSearchPath(directory) does not discover .vpk files on its own.
 		if ( V_stristr( pLocation, "?") == NULL && V_stristr( pLocation, "*") == NULL )
 		{
+			if ( Q_stricmp( pCur->GetName(), "Game" ) == 0 || Q_stricmp( pCur->GetName(), "game" ) == 0 )
+			{
+				char szVpkWildcard[MAX_PATH];
+				Q_snprintf( szVpkWildcard, sizeof( szVpkWildcard ), "%s/*.vpk", szAbsSearchPath );
+				FileFindHandle_t vpkFindHandle = NULL;
+				const char *pszVpkName = initInfo.m_pFileSystem->FindFirst( szVpkWildcard, &vpkFindHandle );
+				while ( pszVpkName )
+				{
+					int nNameLength = Q_strlen( pszVpkName );
+					if ( nNameLength >= 8 && V_stricmp( pszVpkName + nNameLength - 8, "_dir.vpk" ) == 0 )
+					{
+						char szVpkPath[MAX_PATH];
+						Q_snprintf( szVpkPath, sizeof( szVpkPath ), "%s/%s", szAbsSearchPath, pszVpkName );
+						vecFullLocationPaths.CopyAndAddToTail( szVpkPath );
+						Msg( "Filesystem discovered game VPK: %s\n", szVpkPath );
+					}
+					pszVpkName = initInfo.m_pFileSystem->FindNext( vpkFindHandle );
+				}
+				if ( vpkFindHandle )
+					initInfo.m_pFileSystem->FindClose( vpkFindHandle );
+			}
 			vecFullLocationPaths.CopyAndAddToTail( szAbsSearchPath );
 		}
 		else
