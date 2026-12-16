@@ -86,7 +86,7 @@ class Android:
 			self.api = minimum_api
 			Logs.warn('API level automatically was set to %d due to NDK support' % self.api)
 
-		if self.is_arm64() or self.is_amd64() and self.api < ANDROID_64BIT_API_MIN:
+		if (self.is_arm64() or self.is_amd64()) and self.api < ANDROID_64BIT_API_MIN:
 			self.api = ANDROID_64BIT_API_MIN
 			Logs.warn('API level for 64-bit target automatically was set to %d' % self.api)
 
@@ -210,6 +210,8 @@ class Android:
 	def strip(self):
 		if self.is_host():
 			return 'llvm-strip'
+		if self.is_clang():
+			return os.path.join(self.gen_gcc_toolchain_path(), 'bin', 'llvm-strip')
 		return os.path.join(self.gen_binutils_path(), 'strip')
 
 	def system_stl(self):
@@ -304,7 +306,9 @@ class Android:
 			ldflags += ['-lgcc']
 
 		if self.is_clang() or self.is_host():
-			ldflags += ['-stdlib=libstdc++']
+			# Modern NDKs removed GNU libstdc++; their Clang toolchain uses libc++.
+			stl = 'libc++' if self.ndk_rev > 17 else 'libstdc++'
+			ldflags += ['-stdlib=' + stl]
 		if self.is_arm():
 			if self.arch == 'armeabi-v7a':
 				ldflags += ['-march=armv7-a']
