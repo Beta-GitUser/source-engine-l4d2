@@ -81,8 +81,9 @@ class Android:
 			else:
 				ctx.fatal('NDK does not support hardfloat ABI')
 
-		if self.api < ANDROID_NDK_API_MIN[self.ndk_rev]:
-			self.api = ANDROID_NDK_API_MIN[self.ndk_rev]
+		minimum_api = ANDROID_NDK_API_MIN.get(self.ndk_rev, 16)
+		if self.api < minimum_api:
+			self.api = minimum_api
 			Logs.warn('API level automatically was set to %d due to NDK support' % self.api)
 
 		if self.is_arm64() or self.is_amd64() and self.api < ANDROID_64BIT_API_MIN:
