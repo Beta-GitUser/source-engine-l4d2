@@ -577,6 +577,29 @@ const char *KeyValues::ReadToken( CUtlBuffer &buf, bool &wasQuoted, bool &wasCon
 		return s_pTokenBuf;
 	}
 
+	// Conditional expressions may contain spaces, operators and parentheses,
+	// for example `[$WIN32 || !($X360WIDE && $X360HIDEF)]`. Read the whole
+	// bracketed expression as one token rather than stopping at its first space.
+	if ( *c == '[' )
+	{
+		int nCount = 0;
+		bool bClosed = false;
+		while ( ( c = (const char*)buf.PeekGet( sizeof(char), 0 ) ) )
+		{
+			if ( nCount < KEYVALUES_TOKEN_SIZE - 1 )
+				s_pTokenBuf[nCount++] = *c;
+			buf.SeekGet( CUtlBuffer::SEEK_CURRENT, 1 );
+			if ( *c == ']' )
+			{
+				bClosed = true;
+				break;
+			}
+		}
+		s_pTokenBuf[nCount] = 0;
+		wasConditional = bClosed;
+		return s_pTokenBuf;
+	}
+
 	// read in the token until we hit a whitespace or a control character
 	bool bReportedError = false;
 	bool bConditionalStart = false;
@@ -2215,60 +2238,149 @@ bool IsSteamDeck()
 }
 
 //-----------------------------------------------------------------------------
-// Returns whether a keyvalues conditional evaluates to true or false
-// Needs more flexibility with conditionals, checking convars would be nice.
+// Evaluates the boolean expressions used by KeyValues conditional tags.
 //-----------------------------------------------------------------------------
+class CKeyValuesConditionalParser
+{
+public:
+	explicit CKeyValuesConditionalParser( const char *pExpression ) : m_pCurrent( pExpression ) {}
+
+	bool Evaluate()
+	{
+		bool bResult = ParseOr();
+		SkipWhitespace();
+		return *m_pCurrent == '\0' && bResult;
+	}
+
+private:
+	void SkipWhitespace()
+	{
+		while ( *m_pCurrent && isspace( (unsigned char)*m_pCurrent ) )
+			++m_pCurrent;
+	}
+
+	bool Consume( const char *pToken )
+	{
+		SkipWhitespace();
+		int nLength = Q_strlen( pToken );
+		if ( Q_strncmp( m_pCurrent, pToken, nLength ) != 0 )
+			return false;
+		m_pCurrent += nLength;
+		return true;
+	}
+
+	bool ParseOr()
+	{
+		bool bResult = ParseAnd();
+		while ( Consume( "||" ) )
+		{
+			bool bRight = ParseAnd();
+			bResult = bResult || bRight;
+		}
+		return bResult;
+	}
+
+	bool ParseAnd()
+	{
+		bool bResult = ParseUnary();
+		while ( Consume( "&&" ) )
+		{
+			bool bRight = ParseUnary();
+			bResult = bResult && bRight;
+		}
+		return bResult;
+	}
+
+	bool ParseUnary()
+	{
+		SkipWhitespace();
+		if ( Consume( "!" ) )
+			return !ParseUnary();
+		if ( Consume( "(" ) )
+		{
+			bool bResult = ParseOr();
+			if ( !Consume( ")" ) )
+				return false;
+			return bResult;
+		}
+		return ParseSymbol();
+	}
+
+	bool ParseSymbol()
+	{
+		SkipWhitespace();
+		const char *pStart = m_pCurrent;
+		while ( *m_pCurrent && ( isalnum( (unsigned char)*m_pCurrent ) || *m_pCurrent == '_' || *m_pCurrent == '$' ) )
+			++m_pCurrent;
+		if ( pStart == m_pCurrent )
+			return false;
+
+		char symbol[64];
+		int nLength = m_pCurrent - pStart;
+		if ( nLength >= sizeof( symbol ) )
+			return false;
+		Q_memcpy( symbol, pStart, nLength );
+		symbol[nLength] = '\0';
+
+		if ( symbol[0] != '$' )
+			return Q_stricmp( symbol, "1" ) == 0 || Q_stricmp( symbol, "true" ) == 0;
+		if ( !Q_stricmp( symbol, "$DECK" ) )
+			return IsSteamDeck();
+		if ( !Q_stricmp( symbol, "$ANDROID" ) )
+		{
+#if defined( ANDROID )
+			return true;
+#else
+			return false;
+#endif
+		}
+		if ( !Q_stricmp( symbol, "$X360" ) )
+			return IsX360();
+		if ( !Q_stricmp( symbol, "$WIN32" ) )
+			return IsPC(); // Legacy scheme convention: WIN32 means desktop PC.
+		if ( !Q_stricmp( symbol, "$WINDOWS" ) )
+			return IsWindows();
+		if ( !Q_stricmp( symbol, "$OSX" ) )
+			return IsOSX();
+		if ( !Q_stricmp( symbol, "$LINUX" ) )
+		{
+#if defined( ANDROID )
+			return true; // Linux-style VGUI scheme branches, not global IsLinux().
+#else
+			return IsLinux() || IsBSD() || IsOSX();
+#endif
+		}
+		if ( !Q_stricmp( symbol, "$POSIX" ) )
+			return IsPosix();
+
+		// These resolution-specific symbols are not defined on non-console
+		// platforms in this engine; keep them false unless a platform adds them.
+		if ( !Q_stricmp( symbol, "$X360WIDE" ) || !Q_stricmp( symbol, "$X360HIDEF" ) ||
+			 !Q_stricmp( symbol, "$X360LODEF" ) || !Q_stricmp( symbol, "$WIN32HIDEF" ) )
+			return false;
+		return false;
+	}
+
+	const char *m_pCurrent;
+};
+
 bool EvaluateConditional( const char *str )
 {
 	if ( !str )
 		return false;
-
 	if ( *str == '[' )
-		str++;
-
-	bool bNot = false; // should we negate this command?
-	if ( *str == '!' )
-		bNot = true;
-
-	if ( Q_stristr( str, "$DECK" ) )
-		return IsSteamDeck() ^ bNot;
-
-	if ( Q_stristr( str, "$ANDROID" ) )
+		++str;
+	int nLength = Q_strlen( str );
+	if ( nLength > 0 && str[nLength - 1] == ']' )
 	{
-#if defined( ANDROID )
-		return true ^ bNot;
-#else
-		return false ^ bNot;
-#endif
+		char expression[KEYVALUES_TOKEN_SIZE];
+		if ( nLength >= sizeof( expression ) )
+			return false;
+		Q_memcpy( expression, str, nLength - 1 );
+		expression[nLength - 1] = '\0';
+		return CKeyValuesConditionalParser( expression ).Evaluate();
 	}
-
-	if ( Q_stristr( str, "$X360" ) )
-		return IsX360() ^ bNot;
-
-	if ( Q_stristr( str, "$WIN32" ) )
-		return IsPC() ^ bNot; // hack hack - for now WIN32 really means IsPC
-
-	if ( Q_stristr( str, "$WINDOWS" ) )
-		return IsWindows() ^ bNot;
-
-	if ( Q_stristr( str, "$OSX" ) )
-		return bNot;
-
-	if ( Q_stristr( str, "$LINUX" ) )
-	{
-#if defined( ANDROID )
-		// Android uses the POSIX/Linux-style VGUI scheme branches, without
-		// claiming to be desktop Linux elsewhere in the engine.
-		return true ^ bNot;
-#else
-		return ( IsLinux() || IsBSD() || IsOSX() ) ^ bNot;
-#endif
-	}
-
-	if ( Q_stristr( str, "$POSIX" ) )
-		return IsPosix() ^ bNot;
-
-	return false;
+	return CKeyValuesConditionalParser( str ).Evaluate();
 }
 
 
