@@ -1950,8 +1950,31 @@ void *CMatSystemSurface::FontDataHelper( const char *pchFontName, int &size, con
 		CUtlBuffer buf;
 		if ( !g_pFullFileSystem->ReadFile( fontFileName, NULL, buf ) )
 		{
-			Msg( "Failed to load custom font file '%s'\n", fontFileName );
-			return NULL;
+#if defined( ANDROID )
+			// Android fontconfig returns app-private absolute paths. They are not
+			// mounted in Source's virtual filesystem, so read these native files
+			// directly when the VFS lookup cannot resolve them.
+			FILE *pFontFile = fopen( fontFileName, "rb" );
+			if ( pFontFile )
+			{
+				fseek( pFontFile, 0, SEEK_END );
+				long nFileSize = ftell( pFontFile );
+				rewind( pFontFile );
+				if ( nFileSize > 0 && nFileSize <= 16 * 1024 * 1024 )
+				{
+					unsigned char *pFileData = (unsigned char *)malloc( nFileSize );
+					if ( pFileData && fread( pFileData, 1, nFileSize, pFontFile ) == (size_t)nFileSize )
+						buf.Put( pFileData, nFileSize );
+					free( pFileData );
+				}
+				fclose( pFontFile );
+			}
+#endif
+			if ( buf.TellPut() == 0 )
+			{
+				Msg( "Failed to load custom font file '%s'\n", fontFileName );
+				return NULL;
+			}
 		}
 
 		FT_Face face;
