@@ -696,6 +696,13 @@ bool KeyValues::LoadFromFile( IBaseFileSystem *filesystem, const char *resourceN
 		return true;
 	}
 
+	if ( !V_stricmp( resourceName, "Resource/SourceScheme.res" ) || !V_stricmp( resourceName, "resource/ClientScheme.res" ) )
+	{
+		char resolvedPath[MAX_PATH];
+		((IFileSystem *)filesystem)->RelativePathToFullPath( resourceName, pathID, resolvedPath, sizeof( resolvedPath ) );
+		Msg( "KeyValues scheme source: %s -> %s (path ID %s)\n", resourceName, resolvedPath, pathID ? pathID : "<default>" );
+	}
+
 	FileHandle_t f = filesystem->Open(resourceName, "rb", pathID);
 	if ( !f )
 	{
@@ -2500,7 +2507,9 @@ void KeyValues::RecursiveLoadFromBuffer( char const *resourceName, CUtlBuffer &b
 		
 		if ( *value == '}' && !wasQuoted )
 		{
-			g_KeyValuesErrorStack.ReportError("RecursiveLoadFromBuffer:  got } in key" );
+			char diagnostic[256];
+			Q_snprintf( diagnostic, sizeof( diagnostic ), "RecursiveLoadFromBuffer: got } as value for key '%s' at byte %d", dat->GetName(), buf.TellGet() );
+			g_KeyValuesErrorStack.ReportError( diagnostic );
 			break;
 		}
 
