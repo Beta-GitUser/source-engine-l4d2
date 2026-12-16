@@ -704,10 +704,9 @@ void CVideoMode_Common::ComputeStartupGraphicName( char *pBuf, int nBufLen )
         Q_snprintf( pBuf, nBufLen, "materials/console/%s.vtf", szBackgroundName );
     }
 
-    if ( !g_pFileSystem->FileExists( pBuf, "GAME" ) )
-    {
-        Q_strncpy( pBuf, ( aspectRatio >= 1.6f ) ? "materials/console/background01_widescreen.vtf" : "materials/console/background01.vtf", nBufLen );
-    }
+    // Don't substitute the generic HL2 background: games such as L4D2 do not
+    // ship materials/console/background01*.vtf. SetupStartupGraphic skips the
+    // startup graphic when this game's configured image is unavailable.
 }
 
 
@@ -803,19 +802,17 @@ void CVideoMode_Common::SetupStartupGraphic()
             "materials/console/%s.vtf", szBackgroundName );
     }
 
-    // load in the background vtf
-	buf.Clear();
+    // Background art is game content, not an engine requirement. Older
+    // branches hard-coded an HL2 background01 fallback that is absent from
+    // some games (including L4D2); simply omit the startup graphic if this
+    // game's configured image is unavailable.
+    if ( !g_pFileSystem->FileExists( material, "GAME" ) )
+        return;
+
+    buf.Clear();
     m_pBackgroundTexture = LoadVTF( buf, material );
     if ( !m_pBackgroundTexture )
-    {
-        // fallback to opening just the default background
-        m_pBackgroundTexture = LoadVTF( buf, ( aspectRatio >= 1.6f ) ? "materials/console/background01_widescreen.vtf" : "materials/console/background01.vtf" );
-        if ( !m_pBackgroundTexture )
-        {
-            Error( "Can't find background image '%s'\n", material );
-            return;
-        }
-    }
+        return;
 
     // loading.vtf
 	buf.Clear();	// added this Clear() because we saw cases where LoadVTF was not emptying the buf fully in the above section
