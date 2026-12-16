@@ -732,6 +732,14 @@ FSReturnCode_t FileSystem_LoadSearchPaths( CFSSearchPathsInit &initInfo )
 		}
 	}
 
+	// Report the exact engine-side lookup result for a known L4D2 asset. This
+	// distinguishes an absent GAME search-path entry from a failed VPK mount.
+	{
+		const char *pProbeFile = "scripts/surfaceproperties_manifest.txt";
+		bool bFoundInGame = initInfo.m_pFileSystem->FileExists( pProbeFile, "GAME" );
+		Msg( "Filesystem probe: %s in GAME search paths: %s\n", pProbeFile, bFoundInGame ? "FOUND" : "NOT FOUND" );
+	}
+
 	pMainFile->deleteThis();
 
 	// Also, mark specific path IDs as "by request only". That way, we won't waste time searching in them

@@ -824,9 +824,11 @@ void CBaseFileSystem::AddVPKFile( char const *pPath, const char *pPathID, Search
 		pVPK = new CPackedStoreRefCount( nameBuf, pszFName, this ); 
 		if ( pVPK->IsEmpty() )
 		{
+			Warning( FILESYSTEM_WARNING, "VPK mount failed: %s (path ID %s)\n", nameBuf, pPathID ? pPathID : "<null>" );
 			delete pVPK;
 			return;
 		}
+		Msg( "VPK mounted: %s (path ID %s)\n", nameBuf, pPathID ? pPathID : "<null>" );
 		pVPK->RegisterFileTracker( (IThreadedFileMD5Processor *)&m_FileTracker2 );
 
 		pVPK->m_PackFileID = m_FileTracker2.NotePackFileOpened( pVPK->FullPathName(), pPathID, 0 );
