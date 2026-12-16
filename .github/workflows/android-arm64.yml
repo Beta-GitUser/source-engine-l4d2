@@ -1,0 +1,66 @@
+name: Android arm64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-arm64:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install Android NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+      - name: Configure
+        shell: bash
+        run: |
+          mkdir -p ci-logs
+          set -o pipefail
+          ./waf configure -T debug --android=aarch64,clang,24 --togles --disable-warns 2>&1 | tee ci-logs/configure.log
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          ./waf build -j2 2>&1 | tee ci-logs/build.log
+      - name: Package native libraries
+        run: |
+          mkdir -p artifact/lib/arm64-v8a
+          find build -type f -name '*.so' -exec cp --parents '{}' artifact/lib/arm64-v8a/ \;
+          find artifact -type f -name '*.so' -print
+          test -n "$(find artifact -type f -name '*.so' -print -quit)"
+      - name: Upload Android arm64 libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: l4d2-android-arm64-v8a
+          path: artifact/
+          if-no-files-found: error
+      - name: Publish compressed logs as check annotations
+        if: always()
+        shell: bash
+        run: |
+          if [ ! -d ci-logs ]; then
+            echo 'No configure/build log files were created.'
+            exit 0
+          fi
+          tar -czf /tmp/android-arm64-ci-logs.tar.gz ci-logs
+          python3 - <<'PY'
+          import base64
+          from pathlib import Path
+          encoded = base64.b64encode(Path('/tmp/android-arm64-ci-logs.tar.gz').read_bytes()).decode('ascii')
+          for number, offset in enumerate(range(0, len(encoded), 3000)):
+              print(f'::notice title=CI_LOG_PART_{number:03d}::{encoded[offset:offset + 3000]}')
+          PY
+      - name: Upload configure/build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64-ci-logs
+          path: ci-logs/
+          if-no-files-found: ignore
+          retention-days: 2
