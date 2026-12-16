@@ -84,10 +84,12 @@ InitReturnVal_t CSceneFileCache::Init()
 		if ( filesystem->ReadFile( pSceneImageName, "GAME", m_SceneImageFile ) )
 		{
 			SceneImageHeader_t *pHeader = (SceneImageHeader_t *)m_SceneImageFile.Base();
-			if ( pHeader->nId != SCENE_IMAGE_ID || 
-				pHeader->nVersion != SCENE_IMAGE_VERSION )
+			if ( pHeader->nId != SCENE_IMAGE_ID ||
+				( pHeader->nVersion != SCENE_IMAGE_VERSION &&
+				  pHeader->nVersion != SCENE_IMAGE_VERSION_LEGACY ) )
 			{
 				Error( "CSceneFileCache: Bad scene image file %s\n", pSceneImageName );
+				m_SceneImageFile.Purge();
 			}
 		}
 		else
@@ -163,17 +165,28 @@ bool CSceneFileCache::GetSceneCachedData( char const *pFilename, SceneCachedData
 		// not available
 		pData->sceneId = -1;
 		pData->msecs = 0;
+		pData->m_fLastSpeakSecs = 0.0f;
 		pData->numSounds = 0;
 		return false;
 	}
 
-	// get scene summary
+	// Read the summary using the layout corresponding to this image version.
 	SceneImageEntry_t *pEntries = (SceneImageEntry_t *)( (byte *)pHeader + pHeader->nSceneEntryOffset );
-	SceneImageSummary_t *pSummary = (SceneImageSummary_t *)( (byte *)pHeader + pEntries[iScene].nSceneSummaryOffset );
-	
 	pData->sceneId = iScene;
-	pData->msecs = pSummary->msecs;
-	pData->numSounds = pSummary->numSounds;
+	if ( pHeader->nVersion == SCENE_IMAGE_VERSION )
+	{
+		SceneImageSummary_t *pSummary = (SceneImageSummary_t *)( (byte *)pHeader + pEntries[iScene].nSceneSummaryOffset );
+		pData->msecs = pSummary->msecs;
+		pData->m_fLastSpeakSecs = pSummary->GetDurToSpeechEnd();
+		pData->numSounds = pSummary->numSounds;
+	}
+	else
+	{
+		SceneImageSummaryV2_t *pSummary = (SceneImageSummaryV2_t *)( (byte *)pHeader + pEntries[iScene].nSceneSummaryOffset );
+		pData->msecs = pSummary->msecs;
+		pData->m_fLastSpeakSecs = 0.0f;
+		pData->numSounds = pSummary->numSounds;
+	}
 
 	return true;
 }
@@ -188,15 +201,28 @@ short CSceneFileCache::GetSceneCachedSound( int iScene, int iSound )
 	}
 
 	SceneImageEntry_t *pEntries = (SceneImageEntry_t *)( (byte *)pHeader + pHeader->nSceneEntryOffset );
-	SceneImageSummary_t *pSummary = (SceneImageSummary_t *)( (byte *)pHeader + pEntries[iScene].nSceneSummaryOffset );
-	if ( iSound < 0 || iSound >= pSummary->numSounds )
+	int numSounds;
+	int *pSoundStrings;
+	if ( pHeader->nVersion == SCENE_IMAGE_VERSION )
+	{
+		SceneImageSummary_t *pSummary = (SceneImageSummary_t *)( (byte *)pHeader + pEntries[iScene].nSceneSummaryOffset );
+		numSounds = pSummary->numSounds;
+		pSoundStrings = pSummary->soundStrings;
+	}
+	else
+	{
+		SceneImageSummaryV2_t *pSummary = (SceneImageSummaryV2_t *)( (byte *)pHeader + pEntries[iScene].nSceneSummaryOffset );
+		numSounds = pSummary->numSounds;
+		pSoundStrings = pSummary->soundStrings;
+	}
+	if ( iSound < 0 || iSound >= numSounds )
 	{
 		// bad index
 		Assert( 0 );
 		return -1;
 	}
 
-	return pSummary->soundStrings[iSound];
+	return pSoundStrings[iSound];
 }
 
 const char *CSceneFileCache::GetSceneString( short stringId )

@@ -14,14 +14,26 @@
 #include "tier1/checksum_crc.h"
 
 #define SCENE_IMAGE_ID			MAKEID( 'V','S','I','F' )
-#define SCENE_IMAGE_VERSION		2
+#define SCENE_IMAGE_VERSION		3
+#define SCENE_IMAGE_VERSION_LEGACY	2
 
-// scene summary: cached calcs for commmon startup queries, variable sized
-struct SceneImageSummary_t
+// Version 2 scene summaries remain readable for existing Source game content.
+struct SceneImageSummaryV2_t
 {
 	unsigned int	msecs;
 	int				numSounds;
 	int				soundStrings[1];	// has numSounds
+};
+
+// Version 3 adds the end time of the final SPEAK event.
+struct SceneImageSummary_t
+{
+	unsigned int	msecs;
+	unsigned int	lastspeech_msecs;
+	int				numSounds;
+	int				soundStrings[1];	// has numSounds
+
+	inline float GetDurToSpeechEnd( void ) const { return lastspeech_msecs * 0.001f; }
 };
 
 // stored sorted by crc filename for binary search

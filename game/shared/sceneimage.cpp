@@ -37,12 +37,14 @@ struct SceneFile_t
 	SceneFile_t()
 	{
 		msecs = 0;
+		lastspeech_msecs = 0;
 	}
 
 	CUtlString	fileName;
 	CUtlBuffer	compiledBuffer;
 
 	unsigned int		msecs;
+	unsigned int		lastspeech_msecs;
 	CUtlVector< short >	soundList;
 };
 CUtlVector< SceneFile_t > g_SceneFiles;
@@ -250,8 +252,9 @@ bool CreateTargetFile_VCD( const char *pSourceName, const char *pTargetName, boo
 		FindSoundsInEvent( pEvent, g_SceneFiles[iScene].soundList );
 	}
 
-	// calc duration
+	// Cache total duration and end of the final speech event (scene image v3).
 	g_SceneFiles[iScene].msecs = (unsigned int)( pChoreoScene->FindStopTime() * 1000.0f + 0.5f );
+	g_SceneFiles[iScene].lastspeech_msecs = (unsigned int)( pChoreoScene->FindLastSpeakTime() * 1000.0f + 0.5f );
 
 	// compile to binary buffer
 	g_SceneFiles[iScene].compiledBuffer.SetBigEndian( !bLittleEndian );
@@ -495,13 +498,16 @@ bool CSceneImage::CreateSceneImageFile( CUtlBuffer &targetBuffer, char const *pc
 	{
 		int iScene = writeOrder[i];
 		int msecs = g_SceneFiles[iScene].msecs;
+		int lastSpeakMsecs = g_SceneFiles[iScene].lastspeech_msecs;
 		int soundCount = g_SceneFiles[iScene].soundList.Count();
 		if ( !bLittleEndian )
 		{
 			msecs = BigLong( msecs );
+			lastSpeakMsecs = BigLong( lastSpeakMsecs );
 			soundCount = BigLong( soundCount );
 		}
 		targetBuffer.PutInt( msecs );
+		targetBuffer.PutInt( lastSpeakMsecs );
 		targetBuffer.PutInt( soundCount );
 		for ( int j = 0; j < g_SceneFiles[iScene].soundList.Count(); j++ )
 		{

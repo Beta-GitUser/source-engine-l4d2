@@ -1578,6 +1578,21 @@ float CChoreoScene::FindStopTime( void )
 	return lasttime;
 }
 
+// Returns the end time of the last SPEAK event in this scene.
+float CChoreoScene::FindLastSpeakTime( void )
+{
+	for ( int i = m_Events.Count() - 1; i >= 0; --i )
+	{
+		CChoreoEvent *pEvent = m_Events[i];
+		if ( pEvent && pEvent->GetType() == CChoreoEvent::SPEAK )
+		{
+			return pEvent->HasEndTime() ? pEvent->GetEndTime() : pEvent->GetStartTime();
+		}
+	}
+
+	return 0.0f;
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 // Input  : *fp - 

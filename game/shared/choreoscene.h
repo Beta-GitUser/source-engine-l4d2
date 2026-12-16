@@ -134,6 +134,7 @@ public:
 	void			ResetSimulation( bool forward = true, float starttime = 0.0f, float endtime = 0.0f );
 	// Find time at which last simulation event is triggered
 	float			FindStopTime( void );
+	float			FindLastSpeakTime( void );
 
 	void			ResumeSimulation( void );
 
