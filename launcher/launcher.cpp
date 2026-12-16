@@ -91,7 +91,11 @@ int MessageBox( HWND hWnd, const char *message, const char *header, unsigned uTy
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
+#if defined( ANDROID )
+#define DEFAULT_HL2_GAMEDIR	"left4dead2"
+#else
 #define DEFAULT_HL2_GAMEDIR	"hl2"
+#endif
 
 #if defined( USE_SDL )
 extern void* CreateSDLMgr();
@@ -787,6 +791,10 @@ bool CSourceAppSystemGroup::PreInit()
 	steamInfo.m_bSteam = g_pFullFileSystem->IsSteam();
 	steamInfo.m_bOnlyUseDirectoryName = true;
 	steamInfo.m_pDirectoryName = DetermineDefaultMod();
+	Msg( "Launcher game selection: -game=%s, -defaultgamedir=%s, game-info candidate=%s\n",
+		CommandLine()->ParmValue( "-game", "<default>" ),
+		CommandLine()->ParmValue( "-defaultgamedir", "<default>" ),
+		steamInfo.m_pDirectoryName ? steamInfo.m_pDirectoryName : "<unset>" );
 	if ( !steamInfo.m_pDirectoryName )
 	{
 		steamInfo.m_pDirectoryName = DetermineDefaultGame();
