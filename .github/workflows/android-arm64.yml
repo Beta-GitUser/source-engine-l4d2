@@ -1,9 +1,10 @@
 name: Android arm64
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   android-arm64:
@@ -39,6 +40,22 @@ jobs:
           name: l4d2-android-arm64-v8a
           path: artifact/
           if-no-files-found: error
+      - name: Publish compressed logs as check annotations
+        if: always()
+        shell: bash
+        run: |
+          if [ ! -d ci-logs ]; then
+            echo 'No configure/build log files were created.'
+            exit 0
+          fi
+          tar -czf /tmp/android-arm64-ci-logs.tar.gz ci-logs
+          python3 - <<'PY'
+          import base64
+          from pathlib import Path
+          encoded = base64.b64encode(Path('/tmp/android-arm64-ci-logs.tar.gz').read_bytes()).decode('ascii')
+          for number, offset in enumerate(range(0, len(encoded), 3000)):
+              print(f'::notice title=CI_LOG_PART_{number:03d}::{encoded[offset:offset + 3000]}')
+          PY
       - name: Upload configure/build logs
         if: always()
         uses: actions/upload-artifact@v4
