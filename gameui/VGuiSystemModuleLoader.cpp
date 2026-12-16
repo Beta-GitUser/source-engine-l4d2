@@ -125,6 +125,14 @@ bool CVGuiSystemModuleLoader::InitializeAllModules(CreateInterfaceFn *factorylis
 //-----------------------------------------------------------------------------
 bool CVGuiSystemModuleLoader::LoadPlatformModules(CreateInterfaceFn *factorylist, int factorycount, bool useSteamModules)
 {
+#if defined( ANDROID )
+	// PlatformMenu.vdf describes desktop/Steam client modules (for example,
+	// serverbrowser.dll). Android builds do not ship compatible ARM64 versions.
+	// Keep GameUI usable without trying to load Windows or desktop Linux modules.
+	Msg( "Skipping desktop Steam platform modules on Android\n" );
+	return true;
+#endif
+
 	if ( IsX360() )
 	{
 		// not valid for 360
