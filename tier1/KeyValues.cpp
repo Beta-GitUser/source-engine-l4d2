@@ -2226,6 +2226,15 @@ bool EvaluateConditional( const char *str )
 	if ( Q_stristr( str, "$DECK" ) )
 		return IsSteamDeck() ^ bNot;
 
+	if ( Q_stristr( str, "$ANDROID" ) )
+	{
+#if defined( ANDROID )
+		return true ^ bNot;
+#else
+		return false ^ bNot;
+#endif
+	}
+
 	if ( Q_stristr( str, "$X360" ) )
 		return IsX360() ^ bNot;
 
@@ -2239,7 +2248,15 @@ bool EvaluateConditional( const char *str )
 		return bNot;
 
 	if ( Q_stristr( str, "$LINUX" ) )
+	{
+#if defined( ANDROID )
+		// Android uses the POSIX/Linux-style VGUI scheme branches, without
+		// claiming to be desktop Linux elsewhere in the engine.
+		return true ^ bNot;
+#else
 		return ( IsLinux() || IsBSD() || IsOSX() ) ^ bNot;
+#endif
+	}
 
 	if ( Q_stristr( str, "$POSIX" ) )
 		return IsPosix() ^ bNot;
@@ -2572,12 +2589,14 @@ void KeyValues::RecursiveLoadFromBuffer( char const *resourceName, CUtlBuffer &b
 				Q_memcpy( dat->m_sValue, value, len+1 );
 			}
 
-			// Look ahead one token for a conditional tag
+			// Look ahead one token for a trailing conditional tag. Do this for
+			// every scalar type: numeric values such as "14" are converted to
+			// TYPE_INT above, but resources commonly write `"tall" "14" [$LINUX]`.
 			int prevPos = buf.TellGet();
 			const char *peek = ReadToken( buf, wasQuoted, wasConditional );
 			if ( wasConditional )
 			{
-				bAccepted = !m_bEvaluateConditionals || EvaluateConditional( peek );
+				bAccepted = bAccepted && ( !m_bEvaluateConditionals || EvaluateConditional( peek ) );
 			}
 			else
 			{
