@@ -1786,7 +1786,7 @@ const char *CBaseFileSystem::GetWritePath( const char *pFilename, const char *pa
 			return pSearchPath->GetPathString();
 		}
 
-		Warning( FILESYSTEM_WARNING, "Requested non-existent write path %s!\n", pathID );
+		Warning( FILESYSTEM_WARNING, "Requested non-existent write path %s for file '%s'!\n", pathID, pFilename ? pFilename : "(null)" );
 	}
 
 	pSearchPath = FindWritePath( pFilename, "DEFAULT_WRITE_PATH" );
