@@ -2675,7 +2675,9 @@ bool CShaderManager::LoadAndCreateShaders( ShaderLookup_t &lookup, bool bVertexS
 		// declarations encode VERTEXCOLOR as full indices 0 and 8, while this
 		// cache has four dynamic combos, so the normal division maps 8 to ID 2
 		// (the no-vertex-color shader). Translate only this exact known cache
-		// layout so VGUI vertex colors/font glyphs bind the intended variant.
+		// layout so requests for its two VERTEXCOLOR variants select the
+		// corresponding cached shader programs.
+#if defined( ANDROID )
 		if ( bVertexShader && pFileCache->IsVersion6() &&
 			pFileCache->m_Header.m_nTotalCombos == 32 &&
 			pFileCache->m_Header.m_nDynamicCombos == 4 &&
@@ -2695,6 +2697,20 @@ bool CShaderManager::LoadAndCreateShaders( ShaderLookup_t &lookup, bool bVertexS
 			Msg( "VCS compatibility: unlitgeneric index %d -> static ID %u\n",
 				lookup.m_nStaticIndex, nStaticComboID );
 		}
+#endif
+
+#if defined( ANDROID )
+		if ( bVertexShader && Q_stristr( m_ShaderSymbolTable.String( pFileCache->m_Filename ), "vertexlit_and_unlit_generic_vs20.vcs" ) )
+		{
+			static int s_nAndroidSharedUnlitVcsTrace = 0;
+			if ( s_nAndroidSharedUnlitVcsTrace < 32 )
+			{
+				++s_nAndroidSharedUnlitVcsTrace;
+				Msg( "VGUI shader trace shared-unlit VCS index=%d dynamicCount=%d cacheStaticID=%u\n",
+					lookup.m_nStaticIndex, pFileCache->m_Header.m_nDynamicCombos, nStaticComboID );
+			}
+		}
+#endif
 
 		int nStaticComboIdx = pFileCache->FindCombo( nStaticComboID );
 		if ( nStaticComboIdx == -1 )
