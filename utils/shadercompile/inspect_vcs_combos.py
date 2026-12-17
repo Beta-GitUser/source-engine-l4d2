@@ -31,7 +31,7 @@ def count_source_combos(path: Path):
     return static, dynamic
 
 
-def inspect(path: Path, requested: int, source: Path | None = None) -> int:
+def inspect(path: Path, requested: int, source: Path | None = None, full_index: bool = False) -> int:
     data = path.read_bytes()
     if len(data) < HEADER.size:
         raise ValueError(f"{path}: shorter than VCS header ({len(data)} bytes)")
@@ -41,6 +41,11 @@ def inspect(path: Path, requested: int, source: Path | None = None) -> int:
         raise ValueError(f"{path}: VCS version {version} uses the legacy lookup path; expected v5/v6")
     if dynamic == 0:
         raise ValueError(f"{path}: invalid zero dynamic-combo count")
+    if full_index:
+        static_request, dynamic_slot = divmod(requested, dynamic)
+        print(f"engine full index {requested} -> VCS static ID {static_request}, dynamic slot {dynamic_slot} (header dyn={dynamic})")
+    else:
+        static_request, dynamic_slot = requested, None
 
     table_end = HEADER.size + static_count * COMBO_RECORD.size
     if table_end > len(data):
@@ -73,8 +78,8 @@ def inspect(path: Path, requested: int, source: Path | None = None) -> int:
                 return mid
         return -1
 
-    alias_idx = binary_search(requested, aliases)
-    source_id = aliases[alias_idx][1] if alias_idx >= 0 else requested
+    alias_idx = binary_search(static_request, aliases)
+    source_id = aliases[alias_idx][1] if alias_idx >= 0 else static_request
     combo_idx = binary_search(source_id, records)
     print(f"file={path} version={version} total={total} dynamic={dynamic} "
           f"static_records={static_count} aliases={len(aliases)} source_crc=0x{source_crc:08x}")
@@ -87,12 +92,12 @@ def inspect(path: Path, requested: int, source: Path | None = None) -> int:
         else:
             print("VCS combo counts match the current FXC declarations")
     if combo_idx < 0:
-        print(f"FindCombo({requested}) -> missing (alias source {source_id}); this matches the engine warning")
+        print(f"FindCombo({static_request}) -> missing (alias source {source_id}); this matches the engine warning")
         return 1
 
     offset = records[combo_idx][1]
     next_offset = records[combo_idx + 1][1] if combo_idx + 1 < len(records) else len(data)
-    print(f"FindCombo({requested}) -> record {combo_idx}, file offset {offset}, "
+    print(f"FindCombo({static_request}) -> record {combo_idx}, file offset {offset}, "
           f"next offset {next_offset}; combo payload range is plausible={offset <= next_offset <= len(data)}")
     if not (0 <= offset <= next_offset <= len(data)):
         print("WARNING: combo offsets are out of bounds or non-monotonic")
@@ -103,13 +108,18 @@ def inspect(path: Path, requested: int, source: Path | None = None) -> int:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("vcs_file", type=Path)
-    parser.add_argument("--combo", type=lambda s: int(s, 0), default=0,
-                        help="static combo ID to test (default: 0; engine log indicates this for the reported failure)")
+    combo_args = parser.add_mutually_exclusive_group()
+    combo_args.add_argument("--combo", type=lambda s: int(s, 0), default=None,
+                            help="static combo ID to test (default: 0)")
+    combo_args.add_argument("--index", type=lambda s: int(s, 0),
+                            help="full engine shader index; split using the VCS dynamic count exactly as the engine does")
     parser.add_argument("--source-fxc", type=Path,
                         help="optional FXC source file; compare its declared combo counts with the VCS header")
     args = parser.parse_args()
     try:
-        return inspect(args.vcs_file, args.combo, args.source_fxc)
+        full_index = args.index is not None
+        requested = args.index if full_index else (args.combo if args.combo is not None else 0)
+        return inspect(args.vcs_file, requested, args.source_fxc, full_index)
     except (OSError, ValueError, struct.error) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
