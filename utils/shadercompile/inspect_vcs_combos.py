@@ -89,6 +89,12 @@ def inspect(path: Path, requested: int, source: Path | None = None, full_index: 
               f"total={source_static * source_dynamic}")
         if (source_static * source_dynamic != total) or source_dynamic != dynamic:
             print("MISMATCH: this VCS header does not match the current FXC combo declarations")
+            if full_index:
+                source_static_id, source_dynamic_slot = divmod(requested, source_dynamic)
+                print(f"current source would split full index {requested} -> static ID {source_static_id}, "
+                      f"dynamic slot {source_dynamic_slot}; runtime instead looks up VCS ID {static_request}")
+                if source_static_id != static_request:
+                    print("WARNING: runtime lookup can select a different static shader variant than the current source intends")
         else:
             print("VCS combo counts match the current FXC declarations")
     if combo_idx < 0:
