@@ -5,6 +5,7 @@ Useful for reproducing FindCombo() failures without launching/rebuilding the eng
 Supports the v5/v6 shader cache directory format used by FindShaderStaticCombo().
 """
 import argparse
+import lzma
 import re
 import struct
 import sys
@@ -29,6 +30,66 @@ def count_source_combos(path: Path):
     dynamic = prod(counts["DYNAMIC"])
     static = prod(counts["STATIC"]) if counts["STATIC"] else 1
     return static, dynamic
+
+
+def decompress_vcs_combo(data: bytes, start: int, end: int) -> bytes:
+    """Decode a v5/v6 combo's block stream (the same LZMA framing as CLZMA)."""
+    output = bytearray()
+    cursor = start
+    while cursor + 4 <= end:
+        block_tag, = struct.unpack_from("<I", data, cursor)
+        cursor += 4
+        if block_tag == 0xFFFFFFFF:
+            break
+        kind = block_tag & 0xC0000000
+        block_size = block_tag & 0x3FFFFFFF
+        if cursor + block_size > end:
+            raise ValueError("compressed shader block extends past its combo range")
+        block = data[cursor:cursor + block_size]
+        cursor += block_size
+        if kind == 0x80000000:
+            output.extend(block)
+        elif kind == 0x40000000:
+            if len(block) < 17 or block[:4] != b"LZMA":
+                raise ValueError("invalid Source LZMA block header")
+            out_size, compressed_size = struct.unpack_from("<II", block, 4)
+            props = block[12:17]
+            prop = props[0]
+            filters = [{
+                "id": lzma.FILTER_LZMA1,
+                "dict_size": struct.unpack_from("<I", props, 1)[0],
+                "lc": prop % 9,
+                "lp": (prop // 9) % 5,
+                "pb": prop // 45,
+            }]
+            decoded = lzma.LZMADecompressor(format=lzma.FORMAT_RAW, filters=filters).decompress(
+                block[17:17 + compressed_size], max_length=out_size)
+            if len(decoded) != out_size:
+                raise ValueError(f"LZMA block decoded {len(decoded)} bytes, expected {out_size}")
+            output.extend(decoded)
+        elif kind == 0:
+            raise ValueError("BZIP2 combo blocks are not supported by this inspector")
+        else:
+            raise ValueError(f"unknown shader compression type 0x{kind:08x}")
+    return bytes(output)
+
+
+def d3d9_vertex_input_usages(bytecode: bytes) -> set[str]:
+    """Read D3D9 vertex-shader dcl semantic tokens from decompressed VCS bytecode."""
+    usage_names = {0: "POSITION", 1: "BLENDWEIGHT", 2: "BLENDINDICES", 3: "NORMAL",
+                   4: "PSIZE", 5: "TEXCOORD", 6: "TANGENT", 7: "BINORMAL",
+                   8: "TESSFACTOR", 9: "POSITIONT", 10: "COLOR", 11: "FOG",
+                   12: "DEPTH", 13: "SAMPLE"}
+    usages = set()
+    for offset in range(0, len(bytecode) - 8, 4):
+        token, semantic = struct.unpack_from("<II", bytecode, offset)
+        if token & 0xFFFF != 31:  # D3DSIO_DCL
+            continue
+        usage = semantic & 0x1F
+        index = (semantic >> 16) & 0xF
+        if usage in usage_names:
+            usages.add(f"{usage_names[usage]}{index}")
+    return usages
 
 
 def inspect(path: Path, requested: int, source: Path | None = None, full_index: bool = False) -> int:
@@ -108,6 +169,14 @@ def inspect(path: Path, requested: int, source: Path | None = None, full_index: 
     if not (0 <= offset <= next_offset <= len(data)):
         print("WARNING: combo offsets are out of bounds or non-monotonic")
         return 2
+    try:
+        decoded = decompress_vcs_combo(data, offset, next_offset)
+        usages = d3d9_vertex_input_usages(decoded)
+        if usages:
+            print("decompressed D3D9 vertex input declarations: " + ", ".join(sorted(usages)))
+            print(f"vertex COLOR0 declared: {'COLOR0' in usages}")
+    except (ValueError, lzma.LZMAError, struct.error) as exc:
+        print(f"could not inspect D3D9 input declarations: {exc}")
     return 0
 
 

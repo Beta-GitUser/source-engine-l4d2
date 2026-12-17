@@ -2668,7 +2668,35 @@ bool CShaderManager::LoadAndCreateShaders( ShaderLookup_t &lookup, bool bVertexS
 	}
 	else
 	{
-		int nStaticComboIdx = pFileCache->FindCombo( lookup.m_nStaticIndex / pFileCache->m_Header.m_nDynamicCombos );
+		uint32 nStaticComboID = lookup.m_nStaticIndex / pFileCache->m_Header.m_nDynamicCombos;
+
+		// L4D2's shipped unlitgeneric_vs20.vcs uses a legacy combo layout:
+		// static ID 2 has no COLOR0 input and ID 3 does. The current shader
+		// declarations encode VERTEXCOLOR as full indices 0 and 8, while this
+		// cache has four dynamic combos, so the normal division maps 8 to ID 2
+		// (the no-vertex-color shader). Translate only this exact known cache
+		// layout so VGUI vertex colors/font glyphs bind the intended variant.
+		if ( bVertexShader && pFileCache->IsVersion6() &&
+			pFileCache->m_Header.m_nTotalCombos == 32 &&
+			pFileCache->m_Header.m_nDynamicCombos == 4 &&
+			pFileCache->m_StaticComboRecords.Count() == 3 &&
+			pFileCache->m_StaticComboRecords[0].m_nStaticComboID == 2 &&
+			pFileCache->m_StaticComboRecords[1].m_nStaticComboID == 3 &&
+			pFileCache->m_StaticComboRecords[2].m_nStaticComboID == 0xffffffff &&
+			pFileCache->m_StaticComboDupRecords.Count() == 2 &&
+			pFileCache->m_StaticComboDupRecords[0].m_nStaticComboID == 4 &&
+			pFileCache->m_StaticComboDupRecords[0].m_nSourceStaticCombo == 2 &&
+			pFileCache->m_StaticComboDupRecords[1].m_nStaticComboID == 5 &&
+			pFileCache->m_StaticComboDupRecords[1].m_nSourceStaticCombo == 3 &&
+			Q_stristr( m_ShaderSymbolTable.String( pFileCache->m_Filename ), "unlitgeneric_vs20.vcs" ) &&
+			( lookup.m_nStaticIndex == 0 || lookup.m_nStaticIndex == 8 ) )
+		{
+			nStaticComboID = lookup.m_nStaticIndex == 0 ? 2 : 3;
+			Msg( "VCS compatibility: unlitgeneric index %d -> static ID %u\n",
+				lookup.m_nStaticIndex, nStaticComboID );
+		}
+
+		int nStaticComboIdx = pFileCache->FindCombo( nStaticComboID );
 		if ( nStaticComboIdx == -1 )
 		{
 			g_pFullFileSystem->Close( hFile );
