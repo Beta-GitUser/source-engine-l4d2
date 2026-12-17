@@ -422,8 +422,10 @@ char *TryFindFont(const char *winFontName, bool bBold, int italic)
 
 	if( strcmp( winFontName, "Courier New") == 0 )
 	{
-		fontName = "LiberationMono-Regular.ttf";
-		snprintf( fontFile, sizeof fontFile, "%s/files/%s", getenv("APP_DATA_PATH"), fontName);
+		// The app-private files directory does not ship desktop Linux fonts.
+		// Use Android's system monospace font directly instead.
+		strncpy( fontFile, "/system/fonts/RobotoMono-Regular.ttf", sizeof(fontFile) );
+		fontFile[sizeof(fontFile) - 1] = '\0';
 		return fontFile;
 	}
 
@@ -444,24 +446,17 @@ char *TryFindFont(const char *winFontName, bool bBold, int italic)
 		return fontFile;
 	}
 
-	fontName = "dejavusans";
-
-	if( bBold )
-	{
-		if( italic )
-			fontNamePost = "boldoblique";
-		else
-			fontNamePost = "bold";
-	}
+	// Use Android's installed system fonts; the previous paths under
+	// APP_DATA_PATH/files were never populated by the launcher.
+	if( bBold && italic )
+		strncpy( fontFile, "/system/fonts/Roboto-BoldItalic.ttf", sizeof(fontFile) );
+	else if( bBold )
+		strncpy( fontFile, "/system/fonts/Roboto-Bold.ttf", sizeof(fontFile) );
 	else if( italic )
-		fontNamePost = "oblique";
-
-	if( fontNamePost )
-		snprintf(fontFile, sizeof fontFile, "%s/files/%s-%s.ttf", getenv("APP_DATA_PATH"), fontName, fontNamePost);
+		strncpy( fontFile, "/system/fonts/Roboto-Italic.ttf", sizeof(fontFile) );
 	else
-		snprintf(fontFile, sizeof fontFile, "%s/files/%s.ttf", getenv("APP_DATA_PATH"), fontName);
-
-
+		strncpy( fontFile, "/system/fonts/Roboto-Regular.ttf", sizeof(fontFile) );
+	fontFile[sizeof(fontFile) - 1] = '\0';
 	return fontFile;
 #else
 	bool bRegularPostfix = false;
