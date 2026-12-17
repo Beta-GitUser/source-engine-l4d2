@@ -130,6 +130,10 @@ bool CVGuiSystemModuleLoader::LoadPlatformModules(CreateInterfaceFn *factorylist
 	// serverbrowser.dll). Android builds do not ship compatible ARM64 versions.
 	// Keep GameUI usable without trying to load Windows or desktop Linux modules.
 	Msg( "Skipping desktop Steam platform modules on Android\n" );
+	// There are no Android-compatible desktop platform modules to initialize,
+	// but the platform UI is ready to run without them. BasePanel waits for
+	// IsPlatformReady() before enabling its menu/background state transitions.
+	m_bModulesInitialized = true;
 	return true;
 #endif
 
