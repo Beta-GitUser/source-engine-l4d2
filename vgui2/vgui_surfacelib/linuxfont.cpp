@@ -422,8 +422,17 @@ char *TryFindFont(const char *winFontName, bool bBold, int italic)
 
 	if( strcmp( winFontName, "Courier New") == 0 )
 	{
-		// The app-private files directory does not ship desktop Linux fonts.
-		// Use Android's system monospace font directly instead.
+		const char *pAppDataPath = getenv( "APP_DATA_PATH" );
+		if ( pAppDataPath && *pAppDataPath )
+		{
+			snprintf( fontFile, sizeof(fontFile), "%s/files/RobotoMono-Regular.ttf", pAppDataPath );
+			FILE *pFile = fopen( fontFile, "rb" );
+			if ( pFile )
+			{
+				fclose( pFile );
+				return fontFile;
+			}
+		}
 		strncpy( fontFile, "/system/fonts/RobotoMono-Regular.ttf", sizeof(fontFile) );
 		fontFile[sizeof(fontFile) - 1] = '\0';
 		return fontFile;
@@ -446,8 +455,29 @@ char *TryFindFont(const char *winFontName, bool bBold, int italic)
 		return fontFile;
 	}
 
-	// Use Android's installed system fonts; the previous paths under
-	// APP_DATA_PATH/files were never populated by the launcher.
+	// Prefer launcher-bundled Roboto copies, falling back to Android's system fonts.
+	const char *pBundledName;
+	if( bBold && italic )
+		pBundledName = "Roboto-BoldItalic.ttf";
+	else if( bBold )
+		pBundledName = "Roboto-Bold.ttf";
+	else if( italic )
+		pBundledName = "Roboto-Italic.ttf";
+	else
+		pBundledName = "Roboto-Regular.ttf";
+
+	const char *pAppDataPath = getenv( "APP_DATA_PATH" );
+	if ( pAppDataPath && *pAppDataPath )
+	{
+		snprintf( fontFile, sizeof(fontFile), "%s/files/%s", pAppDataPath, pBundledName );
+		FILE *pFile = fopen( fontFile, "rb" );
+		if ( pFile )
+		{
+			fclose( pFile );
+			return fontFile;
+		}
+	}
+
 	if( bBold && italic )
 		strncpy( fontFile, "/system/fonts/Roboto-BoldItalic.ttf", sizeof(fontFile) );
 	else if( bBold )
