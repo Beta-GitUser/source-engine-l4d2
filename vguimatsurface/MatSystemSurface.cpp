@@ -1193,7 +1193,30 @@ void CMatSystemSurface::DrawFilledRect( int x0, int y0, int x1, int y1 )
 
 		// Fully clipped?
 		if ( !ClipRect(rect[0], rect[1], &clippedRect[0], &clippedRect[1]) )
-			return;	
+		{
+#if defined( ANDROID )
+			static int s_nAndroidClippedFillTrace = 0;
+			if ( s_nAndroidClippedFillTrace < 32 )
+			{
+				++s_nAndroidClippedFillTrace;
+				Msg( "VGUI drawtrace fill-culled #%d requested=(%d,%d)-(%d,%d) rgba=%u,%u,%u,%u\n",
+					s_nAndroidClippedFillTrace, x0, y0, x1, y1, m_DrawColor[0], m_DrawColor[1], m_DrawColor[2], m_DrawColor[3] );
+			}
+#endif
+			return;
+		}
+#if defined( ANDROID )
+		static int s_nAndroidFillTrace = 0;
+		if ( s_nAndroidFillTrace < 96 )
+		{
+			++s_nAndroidFillTrace;
+			Msg( "VGUI drawtrace fill #%d requested=(%d,%d)-(%d,%d) clipped=(%.0f,%.0f)-(%.0f,%.0f) rgba=%u,%u,%u,%u material=%s\n",
+				s_nAndroidFillTrace, x0, y0, x1, y1,
+				clippedRect[0].m_Position.x, clippedRect[0].m_Position.y,
+				clippedRect[1].m_Position.x, clippedRect[1].m_Position.y,
+				m_DrawColor[0], m_DrawColor[1], m_DrawColor[2], m_DrawColor[3], m_pWhite->GetName() );
+		}
+#endif
 		
 		InternalSetMaterial();
 		DrawQuad( clippedRect[0], clippedRect[1], m_DrawColor );
@@ -1629,6 +1652,16 @@ void CMatSystemSurface::DrawTexturedRect( int x0, int y0, int x1, int y1 )
 		return;	
 
 	IMaterial *pMaterial = TextureDictionary()->GetTextureMaterial(m_iBoundTexture);
+#if defined( ANDROID )
+	static int s_nAndroidTextureTrace = 0;
+	if ( s_nAndroidTextureTrace < 96 )
+	{
+		++s_nAndroidTextureTrace;
+		Msg( "VGUI drawtrace texture #%d tex=%d material=%s rect=(%d,%d)-(%d,%d) rgba=%u,%u,%u,%u\n",
+			s_nAndroidTextureTrace, m_iBoundTexture, pMaterial ? pMaterial->GetName() : "<null>",
+			x0, y0, x1, y1, m_DrawColor[0], m_DrawColor[1], m_DrawColor[2], m_DrawColor[3] );
+	}
+#endif
 	InternalSetMaterial( pMaterial );
 	DrawQuad( clippedRect[0], clippedRect[1], m_DrawColor );
 }
@@ -2182,6 +2215,16 @@ void CMatSystemSurface::DrawFlushText()
 		MAT_FUNC;
 		
 		IMaterial *pMaterial = TextureDictionary()->GetTextureMaterial(m_iBoundTexture);
+#if defined( ANDROID )
+		static int s_nAndroidTextFlushTrace = 0;
+		if ( s_nAndroidTextFlushTrace < 160 )
+		{
+			++s_nAndroidTextFlushTrace;
+			Msg( "VGUI drawtrace glyph-flush #%d material=%s tex=%d quads=%d rgba=%u,%u,%u,%u\n",
+				s_nAndroidTextFlushTrace, pMaterial ? pMaterial->GetName() : "<null>", m_iBoundTexture,
+				m_nBatchedCharVertCount / 2, m_DrawTextColor[0], m_DrawTextColor[1], m_DrawTextColor[2], m_DrawTextColor[3] );
+		}
+#endif
 		InternalSetMaterial( pMaterial );
 		DrawQuadArray( m_nBatchedCharVertCount / 2, m_BatchedCharVerts, m_DrawTextColor );
 		m_nBatchedCharVertCount = 0;
@@ -2420,6 +2463,27 @@ void CMatSystemSurface::DrawPrintText(const wchar_t *text, int iTextLen, FontDra
 
 	if (!m_hCurrentFont)
 		return;
+
+#if defined( ANDROID )
+	static int s_nAndroidTextTrace = 0;
+	if ( s_nAndroidTextTrace < 160 )
+	{
+		char utf8[192] = { 0 };
+		wchar_t sample[64];
+		int nSample = min( iTextLen, (int)ARRAYSIZE( sample ) - 1 );
+		if ( nSample > 0 )
+		{
+			Q_memcpy( sample, text, nSample * sizeof( wchar_t ) );
+			sample[nSample] = 0;
+			Q_UnicodeToUTF8( sample, utf8, sizeof( utf8 ) );
+		}
+		++s_nAndroidTextTrace;
+		Msg( "VGUI drawtrace text #%d font=%s hfont=%d pos=(%d,%d) tall=%d rgba=%u,%u,%u,%u len=%d sample=\"%s\"\n",
+			s_nAndroidTextTrace, FontManager().GetFontName( m_hCurrentFont ), m_hCurrentFont,
+			m_pDrawTextPos[0], m_pDrawTextPos[1], GetFontTall( m_hCurrentFont ),
+			m_DrawTextColor[0], m_DrawTextColor[1], m_DrawTextColor[2], m_DrawTextColor[3], iTextLen, utf8 );
+	}
+#endif
 
 	int x = m_pDrawTextPos[0] + m_nTranslateX;
 	int y = m_pDrawTextPos[1] + m_nTranslateY;
