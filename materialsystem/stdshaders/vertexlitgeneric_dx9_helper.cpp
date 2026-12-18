@@ -833,7 +833,7 @@ static void DrawVertexLitGeneric_DX9_Internal( CBaseVSShader *pShader, IMaterial
 							{
 								++s_nAndroidVguiPixelColorTrace;
 								Msg( "VGUI shader trace shared-unlit PS vertexcolor=%d vertexalpha=%d fullStaticIndex=%d\n",
-									bHasVertexColor, bHasVertexAlpha, _psIndex.GetIndex() );
+									bHasVertexColor, bHasVertexAlpha, _pshIndex.GetIndex() );
 							}
 						}
 #endif
