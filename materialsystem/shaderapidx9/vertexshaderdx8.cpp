@@ -2730,9 +2730,10 @@ bool CShaderManager::LoadAndCreateShaders( ShaderLookup_t &lookup, bool bVertexS
 			if ( s_nAndroidSharedShaderCacheTrace < 64 )
 			{
 				++s_nAndroidSharedShaderCacheTrace;
-				Msg( "VGUI shader trace shared cache stage=%s file=%s index=%d dynamicCount=%d cacheStaticID=%u\n",
+				Msg( "VGUI shader trace shared cache stage=%s file=%s index=%d dynamicCount=%d sourceCRC=0x%08x staticRecords=%d aliases=%d cacheStaticID=%u\n",
 					bVertexShader ? "VS" : "PS", pSharedShaderName, lookup.m_nStaticIndex,
-					pFileCache->m_Header.m_nDynamicCombos, nStaticComboID );
+					pFileCache->m_Header.m_nDynamicCombos, pFileCache->m_Header.m_nSourceCRC32,
+					pFileCache->m_StaticComboRecords.Count(), pFileCache->m_StaticComboDupRecords.Count(), nStaticComboID );
 			}
 		}
 #endif
