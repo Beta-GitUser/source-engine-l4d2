@@ -17,32 +17,33 @@ COMBO_RECORD = struct.Struct("<2I")
 
 
 def count_source_combos(path: Path, platform: str = "PC", shader_model: str = "vs20"):
-    """Count active combo dimensions, ignoring mutually exclusive FXC variants.
+    """Count active combo dimensions for one compiler platform/profile.
 
-    Declarations tagged [PC]/[XBOX] or [vs20]/[vs30] are alternatives, not
-    additional independent dimensions. The old loose count multiplied both
-    LIGHTING_PREVIEW platform ranges and over-counted this shader's dynamics.
+    FXC declarations may have multiple bracket predicates, e.g.
+    ``[ps20b] [PC]``. Those predicates select a single declaration; they do
+    not add independent combo dimensions. Unknown expression predicates are
+    retained conservatively because evaluating FXC SKIP/expression logic is
+    outside this simple header-count check.
     """
     text = path.read_text(errors="replace")
     counts = {"STATIC": [], "DYNAMIC": []}
+    profile_tags = {"VS20", "VS30", "PS20", "PS20B", "PS30"}
     pattern = re.compile(
-        r'^\s*//\s*(STATIC|DYNAMIC):\s*"([^"\n]+)"\s*"(\d+)\s*\.\.\s*(\d+)"\s*(?:\[([^\]]+)\])?',
+        r'^\s*//\s*(STATIC|DYNAMIC):\s*"([^"\n]+)"\s*"(\d+)\s*\.\.\s*(\d+)"(?P<conditions>(?:\s*\[[^\]]+\])*)',
         re.MULTILINE)
-    for kind, name, low, high, condition in pattern.findall(text):
-        if condition:
-            condition = condition.strip().upper()
-            if condition in ("PC", "XBOX") and condition != platform.upper():
-                continue
-            if condition in ("VS20", "VS30") and condition != shader_model.upper():
-                continue
-            # Dynamic predicates such as [= expression] are not a separate
-            # hardware profile; retain their declared range conservatively.
+    for kind, name, low, high, condition_text in pattern.findall(text):
+        conditions = [tag.strip().upper() for tag in re.findall(r"\[([^\]]+)\]", condition_text)]
+        if any(tag in ("PC", "XBOX") for tag in conditions) and platform.upper() not in conditions:
+            continue
+        declared_profiles = [tag for tag in conditions if tag in profile_tags]
+        if declared_profiles and shader_model.upper() not in declared_profiles:
+            continue
         lo, hi = int(low), int(high)
         if hi < lo:
             raise ValueError(f"{path}: invalid {kind} range {lo}..{hi}")
         counts[kind].append(hi - lo + 1)
     if not counts["DYNAMIC"]:
-        raise ValueError(f"{path}: no DYNAMIC combo declarations found")
+        raise ValueError(f"{path}: no DYNAMIC combo declarations found for {platform}/{shader_model}")
     dynamic = prod(counts["DYNAMIC"])
     static = prod(counts["STATIC"]) if counts["STATIC"] else 1
     return static, dynamic
@@ -108,7 +109,8 @@ def d3d9_vertex_input_usages(bytecode: bytes) -> set[str]:
     return usages
 
 
-def inspect(path: Path, requested: int, source: Path | None = None, full_index: bool = False) -> int:
+def inspect(path: Path, requested: int, source: Path | None = None, full_index: bool = False,
+            platform: str = "PC", shader_model: str = "vs20") -> int:
     data = path.read_bytes()
     if len(data) < HEADER.size:
         raise ValueError(f"{path}: shorter than VCS header ({len(data)} bytes)")
@@ -161,9 +163,9 @@ def inspect(path: Path, requested: int, source: Path | None = None, full_index: 
     print(f"file={path} version={version} total={total} dynamic={dynamic} "
           f"static_records={static_count} aliases={len(aliases)} source_crc=0x{source_crc:08x}")
     if source:
-        source_static, source_dynamic = count_source_combos(source)
-        print(f"source={source} declares static={source_static} dynamic={source_dynamic} "
-              f"total={source_static * source_dynamic}")
+        source_static, source_dynamic = count_source_combos(source, platform, shader_model)
+        print(f"source={source} ({platform}/{shader_model}) declares static={source_static} "
+              f"dynamic={source_dynamic} total={source_static * source_dynamic}")
         if (source_static * source_dynamic != total) or source_dynamic != dynamic:
             print("MISMATCH: this VCS header does not match the current FXC combo declarations")
             if full_index:
@@ -206,11 +208,16 @@ def main():
                             help="full engine shader index; split using the VCS dynamic count exactly as the engine does")
     parser.add_argument("--source-fxc", type=Path,
                         help="optional FXC source file; compare its declared combo counts with the VCS header")
+    parser.add_argument("--platform", choices=("PC", "XBOX"), default="PC",
+                        help="FXC platform variant used for --source-fxc (default: PC)")
+    parser.add_argument("--shader-model", choices=("vs20", "vs30", "ps20", "ps20b", "ps30"),
+                        default="vs20", help="FXC profile variant used for --source-fxc (default: vs20)")
     args = parser.parse_args()
     try:
         full_index = args.index is not None
         requested = args.index if full_index else (args.combo if args.combo is not None else 0)
-        return inspect(args.vcs_file, requested, args.source_fxc, full_index)
+        return inspect(args.vcs_file, requested, args.source_fxc, full_index,
+                       args.platform, args.shader_model)
     except (OSError, ValueError, struct.error) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
