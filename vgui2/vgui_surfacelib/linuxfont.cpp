@@ -630,46 +630,35 @@ void CLinuxFont::GetCharRGBA( wchar_t ch, int rgbaWide, int rgbaTall, unsigned c
 	error = FT_Bitmap_Convert( ftLibrary, &m_face->glyph->bitmap, &bitmap, 1 );
 	if( error == 0 )
 	{
+		uint32 alpha_scale = 1;
 		int Width = MIN( rgbaWide, bitmap.width );
 		unsigned char *rgba = prgba + ( nSkipRows * rgbaWide * 4 );
 
-		// FT_Bitmap_Convert may change pixel_mode and pitch. Read the converted
-		// bitmap's actual representation; using the original glyph mode here
-		// made gray coverage depend on FreeType's source format and could turn
-		// the font atlas into opaque glyph-sized blocks on Android.
+		switch( m_face->glyph->bitmap.pixel_mode )
+		{
+		case FT_PIXEL_MODE_MONO: // 8-bit per pixel bitmap
+			alpha_scale *= 256;
+			break;
+		case FT_PIXEL_MODE_GRAY2: // 2-bit per pixel bitmap
+			alpha_scale *= 64;
+			break;
+		case FT_PIXEL_MODE_GRAY4: // 4-bit per pixel bitmap
+			alpha_scale *= 16;
+			break;
+		}
+
+		/* now draw to our target surface */
 		for ( int y = yBitmapStart; y < MIN( bitmap.rows, rgbaTall - nSkipRows ); y++ )
 		{
-			const int pitch = abs( bitmap.pitch );
-			const unsigned char *row = bitmap.buffer + ( bitmap.pitch >= 0 ? y : bitmap.rows - 1 - y ) * pitch;
 			for ( int x = 0; x < Width; x++ )
 			{
-				unsigned int coverage = 0;
-				switch ( bitmap.pixel_mode )
-				{
-				case FT_PIXEL_MODE_GRAY:
-					coverage = row[x];
-					if ( bitmap.num_grays > 1 )
-						coverage = ( coverage * 255U ) / ( bitmap.num_grays - 1 );
-					break;
-				case FT_PIXEL_MODE_MONO:
-					coverage = ( row[x >> 3] & ( 0x80 >> ( x & 7 ) ) ) ? 255U : 0U;
-					break;
-				case FT_PIXEL_MODE_GRAY2:
-					coverage = ( ( row[x >> 2] >> ( 6 - 2 * ( x & 3 ) ) ) & 3U ) * 85U;
-					break;
-				case FT_PIXEL_MODE_GRAY4:
-					coverage = ( ( row[x >> 1] >> ( 4 - 4 * ( x & 1 ) ) ) & 15U ) * 17U;
-					break;
-				default:
-					coverage = 0;
-					break;
-				}
+				int rgbaOffset = 4 * ( x + m_iBlur ); // +(rgbaTall-y-1)*rgbaWide*4
+				uint32 alpha = Min( 255U, alpha_scale * bitmap.buffer[ x + y * bitmap.pitch ] );
 
-				int rgbaOffset = 4 * ( x + m_iBlur );
-				rgba[ rgbaOffset + 0 ] = 255;
-				rgba[ rgbaOffset + 1 ] = 255;
-				rgba[ rgbaOffset + 2 ] = 255;
-				rgba[ rgbaOffset + 3 ] = (unsigned char)Min( 255U, coverage );
+				rgba[ rgbaOffset + 0 ] =  255;
+				rgba[ rgbaOffset + 1 ] =  255;
+				rgba[ rgbaOffset + 2 ] =  255;
+				rgba[ rgbaOffset + 3 ] =  alpha;
 			}
 			rgba += ( rgbaWide * 4 );
 		}
