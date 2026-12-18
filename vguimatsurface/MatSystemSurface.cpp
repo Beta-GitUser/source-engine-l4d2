@@ -348,6 +348,10 @@ InitReturnVal_t CMatSystemSurface::Init( void )
 	pVMTKeyValues->SetInt( "$vertexalpha", 1 );
 	pVMTKeyValues->SetInt( "$ignorez", 1 );
 	pVMTKeyValues->SetInt( "$no_fullbright", 1 );
+	// VGUI's white texture is also used for solid fills and button panels.
+	// Vertex alpha is consumed by the shader, but without a translucent
+	// material the blend state remains disabled and panel opacity is lost.
+	pVMTKeyValues->SetInt( "$translucent", 1 );
 	
 	if ( ! (CommandLine()->FindParm("-disable_matsurf_noculls")) )
 	{
