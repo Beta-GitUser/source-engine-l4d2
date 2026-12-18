@@ -359,6 +359,10 @@ InitReturnVal_t CMatSystemSurface::Init( void )
 	}
 	
 	m_pWhite.Init( "VGUI_White", TEXTURE_GROUP_OTHER, pVMTKeyValues );
+#if defined( ANDROID )
+	Msg( "VGUI alpha diagnostic white material translucent=%d alphaTested=%d\\n",
+		m_pWhite->IsTranslucent(), m_pWhite->IsAlphaTested() );
+#endif
 
 	InitFullScreenBuffer( "_rt_FullScreen" );
 

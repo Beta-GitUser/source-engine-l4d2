@@ -825,6 +825,18 @@ static void DrawVertexLitGeneric_DX9_Internal( CBaseVSShader *pShader, IMaterial
 						SET_STATIC_PIXEL_SHADER_COMBO( DEPTHBLEND, bDoDepthBlend );
 						SET_STATIC_PIXEL_SHADER_COMBO( SRGB_INPUT_ADAPTER, bSRGBInputAdapter ? 1 : 0 );
 						SET_STATIC_PIXEL_SHADER_COMBO( BLENDTINTBYBASEALPHA, bBlendTintByBaseAlpha );
+#if defined( ANDROID )
+						if ( bHasVertexColor || bHasVertexAlpha )
+						{
+							static int s_nAndroidVguiPixelColorTrace = 0;
+							if ( s_nAndroidVguiPixelColorTrace < 32 )
+							{
+								++s_nAndroidVguiPixelColorTrace;
+								Msg( "VGUI shader trace shared-unlit PS vertexcolor=%d vertexalpha=%d fullStaticIndex=%d\n",
+									bHasVertexColor, bHasVertexAlpha, _psIndex.GetIndex() );
+							}
+						}
+#endif
 						SET_STATIC_PIXEL_SHADER( vertexlit_and_unlit_generic_ps20b );
 					}
 					else // ps_2_0

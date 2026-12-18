@@ -311,6 +311,25 @@ bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType
 					Q_memset( pRGBA, 0, nByteCount );
 
 					winFont->GetCharRGBA( newChar.wch, newChar.fontWide, newChar.fontTall, pRGBA );
+#if defined( ANDROID )
+					static int s_nAndroidFontCoverageTrace = 0;
+					if ( s_nAndroidFontCoverageTrace < 12 )
+					{
+						unsigned int nCovered = 0, nMaxAlpha = 0;
+						for ( int y = 0; y < newChar.fontTall; ++y )
+						{
+							for ( int x = 0; x < newChar.fontWide; ++x )
+							{
+								unsigned int a = pRGBA[ ( y * newChar.fontWide + x ) * 4 + 3 ];
+								if ( a ) ++nCovered;
+								if ( a > nMaxAlpha ) nMaxAlpha = a;
+							}
+						}
+						++s_nAndroidFontCoverageTrace;
+						Msg( "VGUI font alpha diagnostic glyph=%u size=%dx%d covered=%u max=%u\\n",
+							(unsigned int)newChar.wch, newChar.fontWide, newChar.fontTall, nCovered, nMaxAlpha );
+					}
+#endif
 
 					if ( g_mat_texture_outline_fonts )
 					{

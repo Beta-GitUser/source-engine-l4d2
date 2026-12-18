@@ -2723,14 +2723,16 @@ bool CShaderManager::LoadAndCreateShaders( ShaderLookup_t &lookup, bool bVertexS
 #endif
 
 #if defined( ANDROID )
-		if ( bVertexShader && Q_stristr( m_ShaderSymbolTable.String( pFileCache->m_Filename ), "vertexlit_and_unlit_generic_vs20.vcs" ) )
+		const char *pSharedShaderName = m_ShaderSymbolTable.String( pFileCache->m_Filename );
+		if ( Q_stristr( pSharedShaderName, "vertexlit_and_unlit_generic_" ) )
 		{
-			static int s_nAndroidSharedUnlitVcsTrace = 0;
-			if ( s_nAndroidSharedUnlitVcsTrace < 32 )
+			static int s_nAndroidSharedShaderCacheTrace = 0;
+			if ( s_nAndroidSharedShaderCacheTrace < 64 )
 			{
-				++s_nAndroidSharedUnlitVcsTrace;
-				Msg( "VGUI shader trace shared-unlit VCS index=%d dynamicCount=%d cacheStaticID=%u\n",
-					lookup.m_nStaticIndex, pFileCache->m_Header.m_nDynamicCombos, nStaticComboID );
+				++s_nAndroidSharedShaderCacheTrace;
+				Msg( "VGUI shader trace shared cache stage=%s file=%s index=%d dynamicCount=%d cacheStaticID=%u\n",
+					bVertexShader ? "VS" : "PS", pSharedShaderName, lookup.m_nStaticIndex,
+					pFileCache->m_Header.m_nDynamicCombos, nStaticComboID );
 			}
 		}
 #endif
