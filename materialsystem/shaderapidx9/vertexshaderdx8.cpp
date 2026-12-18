@@ -2678,6 +2678,29 @@ bool CShaderManager::LoadAndCreateShaders( ShaderLookup_t &lookup, bool bVertexS
 		// layout so requests for its two VERTEXCOLOR variants select the
 		// corresponding cached shader programs.
 #if defined( ANDROID )
+		// The shipped shared UnlitGeneric/VertexLitGeneric VS cache was built
+		// with 384 dynamic combos. The current PC VS20 declarations have 192;
+		// static indices therefore need the source divisor, not the cache
+		// divisor. Otherwise VERTEXCOLOR (stride 192) is folded into the same
+		// cache static ID as VERTEXCOLOR=0.
+		if ( bVertexShader && pFileCache->IsVersion6() &&
+			pFileCache->m_Header.m_nDynamicCombos == 384 &&
+			Q_stristr( m_ShaderSymbolTable.String( pFileCache->m_Filename ), "vertexlit_and_unlit_generic_vs20.vcs" ) )
+		{
+			const uint32 nSourceStaticComboID = lookup.m_nStaticIndex / 192;
+			if ( pFileCache->FindCombo( nSourceStaticComboID ) != -1 )
+			{
+				nStaticComboID = nSourceStaticComboID;
+				Msg( "VCS compatibility: shared unlit index %d cacheDyn=384 sourceDyn=192 -> static ID %u\n",
+					lookup.m_nStaticIndex, nStaticComboID );
+			}
+			else
+			{
+				Warning( "VCS compatibility: shared unlit source static ID %u missing; retaining cache-derived ID %u\n",
+					nSourceStaticComboID, nStaticComboID );
+			}
+		}
+
 		if ( bVertexShader && pFileCache->IsVersion6() &&
 			pFileCache->m_Header.m_nTotalCombos == 32 &&
 			pFileCache->m_Header.m_nDynamicCombos == 4 &&

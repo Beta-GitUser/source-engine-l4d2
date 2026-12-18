@@ -16,11 +16,27 @@ HEADER = struct.Struct("<7I")
 COMBO_RECORD = struct.Struct("<2I")
 
 
-def count_source_combos(path: Path):
+def count_source_combos(path: Path, platform: str = "PC", shader_model: str = "vs20"):
+    """Count active combo dimensions, ignoring mutually exclusive FXC variants.
+
+    Declarations tagged [PC]/[XBOX] or [vs20]/[vs30] are alternatives, not
+    additional independent dimensions. The old loose count multiplied both
+    LIGHTING_PREVIEW platform ranges and over-counted this shader's dynamics.
+    """
     text = path.read_text(errors="replace")
     counts = {"STATIC": [], "DYNAMIC": []}
-    pattern = re.compile(r'^\s*//\s*(STATIC|DYNAMIC):\s*"[^"\n]+"\s*"(\d+)\s*\.\.\s*(\d+)"', re.MULTILINE)
-    for kind, low, high in pattern.findall(text):
+    pattern = re.compile(
+        r'^\s*//\s*(STATIC|DYNAMIC):\s*"([^"\n]+)"\s*"(\d+)\s*\.\.\s*(\d+)"\s*(?:\[([^\]]+)\])?',
+        re.MULTILINE)
+    for kind, name, low, high, condition in pattern.findall(text):
+        if condition:
+            condition = condition.strip().upper()
+            if condition in ("PC", "XBOX") and condition != platform.upper():
+                continue
+            if condition in ("VS20", "VS30") and condition != shader_model.upper():
+                continue
+            # Dynamic predicates such as [= expression] are not a separate
+            # hardware profile; retain their declared range conservatively.
         lo, hi = int(low), int(high)
         if hi < lo:
             raise ValueError(f"{path}: invalid {kind} range {lo}..{hi}")

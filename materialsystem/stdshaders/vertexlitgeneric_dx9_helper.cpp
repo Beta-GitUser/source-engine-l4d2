@@ -786,6 +786,18 @@ static void DrawVertexLitGeneric_DX9_Internal( CBaseVSShader *pShader, IMaterial
 					SET_STATIC_VERTEX_SHADER_COMBO( SEPARATE_DETAIL_UVS, IsBoolSet( info.m_nSeparateDetailUVs, params ) );
 					SET_STATIC_VERTEX_SHADER_COMBO( USE_STATIC_CONTROL_FLOW, bUseStaticControlFlow );
 					SET_STATIC_VERTEX_SHADER_COMBO( DONT_GAMMA_CONVERT_VERTEX_COLOR, (! bSRGBWrite ) && bHasVertexColor );
+#if defined( ANDROID )
+					if ( bHasVertexColor || bHasVertexAlpha )
+					{
+						static int s_nAndroidVguiVertexColorTrace = 0;
+						if ( s_nAndroidVguiVertexColorTrace < 32 )
+						{
+							++s_nAndroidVguiVertexColorTrace;
+							Msg( "VGUI shader trace shared-unlit vertexcolor=%d vertexalpha=%d fullStaticIndex=%d\n",
+								bHasVertexColor, bHasVertexAlpha, _vshIndex.GetIndex() );
+						}
+					}
+#endif
 					SET_STATIC_VERTEX_SHADER( vertexlit_and_unlit_generic_vs20 );
 
 					if ( g_pHardwareConfig->SupportsPixelShaders_2_b() || g_pHardwareConfig->ShouldAlwaysUseShaderModel2bShaders() ) // Always send Gl this way
