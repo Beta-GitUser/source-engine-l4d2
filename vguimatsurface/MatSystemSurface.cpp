@@ -185,7 +185,7 @@ VPANEL CMatEmbeddedPanel::IsWithinTraverse(int x, int y, bool traversePopups)
 //-----------------------------------------------------------------------------
 // Constructor, destructor
 //-----------------------------------------------------------------------------
-CMatSystemSurface::CMatSystemSurface() : m_pEmbeddedPanel(NULL), m_pWhite(NULL)
+CMatSystemSurface::CMatSystemSurface() : m_pEmbeddedPanel(NULL), m_pWhite(NULL), m_bShaderTestMode(false)
 {
 	m_iBoundTexture = -1; 
 	m_HWnd = NULL; 
@@ -355,6 +355,29 @@ InitReturnVal_t CMatSystemSurface::Init( void )
 	}
 	
 	m_pWhite.Init( "VGUI_White", TEXTURE_GROUP_OTHER, pVMTKeyValues );
+
+#if defined( ANDROID )
+	m_bShaderTestMode = CommandLine()->FindParm( "-shader_test" ) != 0;
+	if ( m_bShaderTestMode )
+	{
+		KeyValues *pNoVertexColor = new KeyValues( "UnlitGeneric" );
+		pNoVertexColor->SetInt( "$vertexcolor", 0 );
+		pNoVertexColor->SetInt( "$vertexalpha", 0 );
+		pNoVertexColor->SetInt( "$ignorez", 1 );
+		pNoVertexColor->SetInt( "$nocull", 1 );
+		m_pShaderTestNoVertexColor.Init( "VGUI_ShaderTest_NoVertexColor", TEXTURE_GROUP_OTHER, pNoVertexColor );
+
+		KeyValues *pVertexColor = new KeyValues( "UnlitGeneric" );
+		pVertexColor->SetInt( "$vertexcolor", 1 );
+		pVertexColor->SetInt( "$vertexalpha", 1 );
+		pVertexColor->SetInt( "$ignorez", 1 );
+		pVertexColor->SetInt( "$nocull", 1 );
+		pVertexColor->SetInt( "$translucent", 1 );
+		m_pShaderTestVertexColor.Init( "VGUI_ShaderTest_VertexColor", TEXTURE_GROUP_OTHER, pVertexColor );
+		Msg( "VGUI shader test enabled: left=VERTEXCOLOR off, right=VERTEXCOLOR on; screenshot the test screen.\n" );
+	}
+#endif
+
 	InitFullScreenBuffer( "_rt_FullScreen" );
 
 	m_DrawColor[0] = m_DrawColor[1] = m_DrawColor[2] = m_DrawColor[3] = 255;
@@ -435,6 +458,8 @@ void CMatSystemSurface::Shutdown( void )
 	m_iBoundTexture = -1;
 
 	// Release the standard materials
+	m_pShaderTestNoVertexColor.Shutdown();
+	m_pShaderTestVertexColor.Shutdown();
 	m_pWhite.Shutdown();
 	m_FullScreenBufferMaterial.Shutdown();
 	m_FullScreenBuffer.Shutdown();
@@ -1043,6 +1068,107 @@ void CMatSystemSurface::DrawTexturedPolyLine( const vgui::Vertex_t *p,int n )
 	}
 }
 
+
+//-----------------------------------------------------------------------------
+// Android shader test: draw a quad with independent corner colors through the
+// normal VGUI material/mesh path. This is only used with -shader_test.
+//-----------------------------------------------------------------------------
+void CMatSystemSurface::DrawShaderTestQuad( IMaterial *pMaterial, int x0, int y0, int x1, int y1, const unsigned char color[4][4] )
+{
+	InternalSetMaterial( pMaterial );
+	if ( !m_pMesh )
+		return;
+
+	meshBuilder.Begin( m_pMesh, MATERIAL_QUADS, 1 );
+	const float x[4] = { (float)x0, (float)x1, (float)x1, (float)x0 };
+	const float y[4] = { (float)y0, (float)y0, (float)y1, (float)y1 };
+	const float u[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
+	const float v[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+	for ( int i = 0; i < 4; ++i )
+	{
+		meshBuilder.Position3f( x[i], y[i], m_flZPos );
+		meshBuilder.Color4ubv( color[i] );
+		meshBuilder.TexCoord2f( 0, u[i], v[i] );
+		meshBuilder.AdvanceVertexF<VTX_HAVEPOS | VTX_HAVECOLOR, 1>();
+	}
+	meshBuilder.End();
+	m_pMesh->Draw();
+}
+
+void CMatSystemSurface::DrawShaderTestScreen()
+{
+	int w = 0, h = 0;
+	GetScreenSize( w, h );
+	if ( w < 240 || h < 240 || !m_pShaderTestNoVertexColor || !m_pShaderTestVertexColor )
+		return;
+
+	EnableScissor( false );
+	SetScissorRect( 0, 0, w, h );
+	const int margin = max( 12, min( w, h ) / 24 );
+	const int gap = margin / 2;
+	const int colW = ( w - 2 * margin - gap ) / 2;
+	const int topY = margin * 2;
+	const int topH = ( h - 5 * margin ) / 2;
+	const int bottomY = topY + topH + margin;
+	const int bottomH = h - bottomY - margin;
+	const int leftX = margin;
+	const int rightX = margin + colW + gap;
+
+	const unsigned char screenBg[4][4] = {
+		{ 10, 14, 22, 255 }, { 10, 14, 22, 255 },
+		{ 10, 14, 22, 255 }, { 10, 14, 22, 255 }
+	};
+	DrawShaderTestQuad( m_pWhite, 0, 0, w, h, screenBg );
+
+	// Top row: the same corner-color mesh, with vertex color disabled/enabled.
+	const unsigned char colorCorners[4][4] = {
+		{ 255, 48, 48, 255 }, { 48, 255, 48, 255 },
+		{ 48, 80, 255, 255 }, { 255, 255, 255, 255 }
+	};
+	const unsigned char leftBorder[4][4] = {
+		{ 255, 208, 48, 255 }, { 255, 208, 48, 255 },
+		{ 255, 208, 48, 255 }, { 255, 208, 48, 255 }
+	};
+	const unsigned char rightBorder[4][4] = {
+		{ 48, 224, 255, 255 }, { 48, 224, 255, 255 },
+		{ 48, 224, 255, 255 }, { 48, 224, 255, 255 }
+	};
+	DrawShaderTestQuad( m_pWhite, leftX - 2, topY - 2, leftX + colW + 2, topY + topH + 2, leftBorder );
+	DrawShaderTestQuad( m_pWhite, rightX - 2, topY - 2, rightX + colW + 2, topY + topH + 2, rightBorder );
+	DrawShaderTestQuad( m_pShaderTestNoVertexColor, leftX, topY, leftX + colW, topY + topH, colorCorners );
+	DrawShaderTestQuad( m_pShaderTestVertexColor, rightX, topY, rightX + colW, topY + topH, colorCorners );
+
+	// Bottom row: checkerboard backing and a white quad whose vertex alpha
+	// changes from opaque to transparent. This exercises actual blend output.
+	const int tileW = colW;
+	const int tileH = bottomH;
+	for ( int side = 0; side < 2; ++side )
+	{
+		const int x0 = side ? rightX : leftX;
+		const int cellW = max( 1, tileW / 8 );
+		const int cellH = max( 1, tileH / 4 );
+		for ( int row = 0; row < 4; ++row )
+		{
+			for ( int col = 0; col < 8; ++col )
+			{
+				const unsigned char shade = ( ( row + col ) & 1 ) ? 48 : 180;
+				const unsigned char checker[4][4] = {
+					{ shade, shade, shade, 255 }, { shade, shade, shade, 255 },
+					{ shade, shade, shade, 255 }, { shade, shade, shade, 255 }
+				};
+				DrawShaderTestQuad( m_pWhite, x0 + col * cellW, bottomY + row * cellH,
+					col == 7 ? x0 + tileW : x0 + ( col + 1 ) * cellW,
+					row == 3 ? bottomY + tileH : bottomY + ( row + 1 ) * cellH, checker );
+			}
+		}
+		const unsigned char alphaCorners[4][4] = {
+			{ 255, 255, 255, 255 }, { 255, 255, 255, 64 },
+			{ 255, 255, 255, 64 }, { 255, 255, 255, 255 }
+		};
+		DrawShaderTestQuad( side ? m_pShaderTestVertexColor : m_pShaderTestNoVertexColor,
+			x0, bottomY, x0 + tileW, bottomY + tileH, alphaCorners );
+	}
+}
 
 //-----------------------------------------------------------------------------
 // Draws a quad: 
@@ -3368,6 +3494,13 @@ void CMatSystemSurface::PaintTraverseEx(VPANEL panel, bool paintPopups /*= false
 
 	// Restore the old Z Pos
 	m_flZPos = flOldZPos;
+
+#if defined( ANDROID )
+	if ( m_bShaderTestMode && bTopLevelDraw && panel == GetEmbeddedPanel() )
+	{
+		DrawShaderTestScreen();
+	}
+#endif
 
 	if ( bTopLevelDraw )
 	{

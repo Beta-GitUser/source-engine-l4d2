@@ -414,6 +414,8 @@ private:
 	void GetCursorPos(int &x, int &y);
 
 	void DrawTexturedLineInternal( const Vertex_t &a, const Vertex_t &b );
+	void DrawShaderTestQuad( IMaterial *pMaterial, int x0, int y0, int x1, int y1, const unsigned char color[4][4] );
+	void DrawShaderTestScreen();
 
 	// Gets texture coordinates for drawing the full screen buffer
 	void GetFullScreenTexCoords( int x, int y, int w, int h, float *pMinU, float *pMinV, float *pMaxU, float *pMaxV );
@@ -446,6 +448,9 @@ private:
 
 	// White material used for drawing non-textured things
 	CMaterialReference m_pWhite;
+	CMaterialReference m_pShaderTestNoVertexColor;
+	CMaterialReference m_pShaderTestVertexColor;
+	bool m_bShaderTestMode;
 
 	// Used for 3D-rendered images
 	CTextureReference m_FullScreenBuffer;
