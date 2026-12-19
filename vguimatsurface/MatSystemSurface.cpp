@@ -3496,8 +3496,18 @@ void CMatSystemSurface::PaintTraverseEx(VPANEL panel, bool paintPopups /*= false
 	m_flZPos = flOldZPos;
 
 #if defined( ANDROID )
-	if ( m_bShaderTestMode && bTopLevelDraw && panel == GetEmbeddedPanel() )
+	if ( m_bShaderTestMode && bTopLevelDraw )
 	{
+		static bool s_bLoggedShaderTestPaint = false;
+		if ( !s_bLoggedShaderTestPaint )
+		{
+			int nWidth = 0, nHeight = 0;
+			GetScreenSize( nWidth, nHeight );
+			Msg( "VGUI shader test paint reached: panel=%p embedded=%p size=%dx%d noColor=%d withColor=%d\n",
+				panel, GetEmbeddedPanel(), nWidth, nHeight,
+				m_pShaderTestNoVertexColor.IsValid(), m_pShaderTestVertexColor.IsValid() );
+			s_bLoggedShaderTestPaint = true;
+		}
 		DrawShaderTestScreen();
 	}
 #endif
